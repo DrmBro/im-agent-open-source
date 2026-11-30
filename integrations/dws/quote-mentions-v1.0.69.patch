@@ -1,0 +1,44 @@
+--- a/internal/helpers/chat_shortcut_bridge.go
++++ b/internal/helpers/chat_shortcut_bridge.go
+@@ -26,3 +26,13 @@
+ 	}
+ 	return text
+ }
++
++// PersonalQuoteText keeps member IDs in the transport metadata. DingTalk
++// displays the nested text of a quote literally, including mention tokens.
++func PersonalQuoteText(text string, ids []string, atAll bool) string {
++	text = NormalizeMessageMentions(text, ids, atAll, true)
++	for _, id := range ids {
++		text = strings.ReplaceAll(text, "<@"+id+">", "")
++	}
++	return strings.TrimSpace(text)
++}
+--- a/internal/helpers/chat.go
++++ b/internal/helpers/chat.go
+@@ -8498,7 +8498,10 @@
+ 				atOpenIDs,
+ 				atAll,
+ 			)
+-			replyText = addMissingCurrentUserMentionPlaceholders(replyText, atOpenIDs)
++			replyText = PersonalQuoteText(replyText, parseCSVValues(atOpenIDs), atAll)
++			if replyText == "" {
++				return apperrors.NewValidation("引用回复需要填写正文")
++			}
+ 			replyContent := map[string]string{
+ 				"referenceOpenMessageId":   mustGetFlag(cmd, "ref-msg-id"),
+ 				"srcMsgSendOpenDingTalkId": refSender,
+--- a/internal/shortcut/chat/lark_alignment.go
++++ b/internal/shortcut/chat/lark_alignment.go
+@@ -267,7 +267,10 @@
+ 			return executeReplyExtensions(rt, target)
+ 		}
+ 		refSender := target.sender
+-		body := replyMentionBody(rt, true)
++		body := helpers.PersonalQuoteText(rt.StrFirst("text", "markdown", "content"), uniqueShortcutStrings(rt.StrSlice("at-open-dingtalk-ids")), rt.Bool("at-all"))
++		if body == "" {
++			return apperrors.NewValidation("引用回复需要填写正文")
++		}
+ 		content := helpers.ChatQuoteContent(replyMessageID(rt), refSender, body)
+ 		params := rt.AddAIMessageTag(map[string]any{
+ 			"openConversationId": target.conversationID,
