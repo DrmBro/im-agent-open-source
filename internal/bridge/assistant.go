@@ -19,7 +19,7 @@ import (
 
 // 消息助理是父 agent：定时拉取今日关注对象的消息，按事项拆分并分流为
 // “需要我处理 / 可自动回复 / 无需回复”，复杂事项派生独立 Codex 会话（子 agent）。
-// 已派生会话的事项，后续新消息只进入持久队列，并在会话空闲时提醒它去读取，
+// 已派生会话的事项，后续新消息只进入持久队列，并在会话空闲时评估是否需要继续处理，
 // 不会在会话执行中途插入输入。
 
 var assistantZone = time.FixedZone("Asia/Shanghai", 8*3600)
@@ -644,7 +644,7 @@ func (b *Bridge) assistantTargetSession(ctx context.Context, x store.AssistantIt
 	return s, nil
 }
 
-// assistantNudge 在会话空闲时提醒它有新消息待读；会话忙碌时只保留队列。
+// assistantNudge 只在会话空闲时评估新的外部输入。
 func (b *Bridge) assistantNudge(ctx context.Context, settings store.AssistantSettings) {
 	if !settings.AutoDeliverIdle {
 		return
@@ -671,27 +671,20 @@ func (b *Bridge) assistantNudge(ctx context.Context, settings store.AssistantSet
 		if time.Since(time.Unix(last, 0)) < 10*time.Minute {
 			continue
 		}
-		queue, err := b.store.AssistantQueue(ctx, thread, false)
+		queue, err := b.store.AutomaticAssistantQueue(ctx, thread)
 		if err != nil || len(queue) == 0 {
 			continue
 		}
-		s, err := b.store.ByThread(thread)
-		if err != nil || s.Status != "active" {
-			continue
-		}
-		wire, err := s.Address.DeliveryAddress()
-		if err != nil {
-			continue
-		}
-		text := fmt.Sprintf("【消息助理】事项「%s」有 %d 条新消息在队列中。请运行 `python3 ~/.codex/skills/dingtalk-message-context/scripts/pending_messages.py --thread %s --consume` 读取，并结合之前的进展继续处理。\n%s", queue[0].Title, len(queue), thread, codex.OwnerAnalysisInstructions)
-		msg := im.Message{Address: wire, ID: "assistant-nudge:" + store.Hash(thread + fmt.Sprint(queue[len(queue)-1].ID))[:24], UserID: s.Owner, Text: text, IsDirect: personalDirect(wire)}
-		msg.InboxSources = []string{msg.ID}
-		if err = b.queueAssistantInput(s, msg); err != nil {
+		session, err := b.store.ByThread(thread)
+		if err != nil || session.Status != "active" {
 			continue
 		}
 		state.mu.Lock()
 		state.nudged[thread] = time.Now().Unix()
 		state.mu.Unlock()
+		if err = b.reviewAssistantQueue(ctx, settings, session, queue); err != nil && ctx.Err() == nil {
+			b.log.Warn("自动跟进未提交，保留队列", "thread", thread, "error", diagnostics.Error(err))
+		}
 	}
 }
 

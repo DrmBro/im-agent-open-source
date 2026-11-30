@@ -20,7 +20,7 @@ type AssistantBatch struct {
 }
 
 // 读取、认领消息、关联提交回执和进入原会话队列一次提交。重复点击使用同一批次上界。
-func (s *Store) QueueAssistantBatch(ctx context.Context, item AssistantItem, session Session, msg im.Message, through int64, maxChars int) error {
+func (s *Store) QueueAssistantBatch(ctx context.Context, item AssistantItem, session Session, msg im.Message, through int64, maxChars int, selection ...int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -58,7 +58,17 @@ AND EXISTS(SELECT 1 FROM assistant_queue WHERE item_id=assistant_items.id AND th
 			}
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT q.id,m.sender_name,m.text,m.quoted,m.created_ms FROM assistant_queue q JOIN assistant_messages m ON m.message_id=q.message_id JOIN assistant_items i ON i.id=q.item_id WHERE q.thread_id=? AND q.item_id=? AND i.state='session' AND i.thread_id=q.thread_id AND m.conversation=i.conversation AND q.consumed_at=0 AND q.id<=? ORDER BY m.created_ms,q.id`, session.ThreadID, item.ID, through)
+	filter := ""
+	args := []any{session.ThreadID, item.ID, through}
+	if len(selection) > 0 {
+		ids, err := json.Marshal(selection)
+		if err != nil {
+			return err
+		}
+		filter = " AND q.id IN (SELECT value FROM json_each(?))" + automaticAssistantFilter
+		args = append(args, string(ids))
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT q.id,m.sender_name,m.text,m.quoted,m.created_ms FROM assistant_queue q JOIN assistant_messages m ON m.message_id=q.message_id JOIN assistant_items i ON i.id=q.item_id WHERE q.thread_id=? AND q.item_id=? AND i.state='session' AND i.thread_id=q.thread_id AND m.conversation=i.conversation AND q.consumed_at=0 AND q.id<=?`+filter+` ORDER BY m.created_ms,q.id`, args...)
 	if err != nil {
 		return err
 	}
@@ -189,4 +199,18 @@ func (s *Store) InboundMessageForThread(thread, event string) (im.Message, error
 		return msg, errors.New("原消息身份不可核对")
 	}
 	return msg, err
+}
+
+// 仅关闭这些消息的自动跟进。主人仍可在页面查看并手动补充。
+func (s *Store) QuietAssistantMessages(ctx context.Context, item AssistantItem, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO assistant_quiet_queue(queue_id)
+SELECT id FROM assistant_queue WHERE item_id=? AND thread_id=? AND consumed_at=0 AND id IN (SELECT value FROM json_each(?)) ON CONFLICT DO NOTHING`, item.ID, item.ThreadID, string(raw))
+	return err
 }

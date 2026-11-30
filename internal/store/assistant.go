@@ -130,6 +130,7 @@ type AssistantQueued struct {
 	SenderName string `json:"sender_name"`
 	Text       string `json:"text"`
 	CreatedMs  int64  `json:"created_ms"`
+	Quoted     string `json:"quoted,omitempty"`
 }
 
 type AssistantFeedback struct {
@@ -152,6 +153,7 @@ CREATE INDEX IF NOT EXISTS assistant_items_day ON assistant_items(day, conversat
 CREATE TABLE IF NOT EXISTS assistant_item_messages(item_id TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(item_id, message_id));
 CREATE TABLE IF NOT EXISTS assistant_queue(id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, item_id TEXT NOT NULL, message_id TEXT NOT NULL, consumed_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(thread_id, message_id));
 CREATE TABLE IF NOT EXISTS assistant_batch_messages(queue_id INTEGER PRIMARY KEY REFERENCES assistant_queue(id),event_id TEXT NOT NULL REFERENCES events(id));
+CREATE TABLE IF NOT EXISTS assistant_quiet_queue(queue_id INTEGER PRIMARY KEY REFERENCES assistant_queue(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS assistant_queue_thread ON assistant_queue(thread_id, consumed_at);
 CREATE TABLE IF NOT EXISTS assistant_feedback(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, chat_name TEXT NOT NULL, text TEXT NOT NULL, from_category TEXT NOT NULL, to_category TEXT NOT NULL, created_at INTEGER NOT NULL);`)
 	if err != nil {
@@ -448,7 +450,7 @@ func (s *Store) ApplyAssistantTriage(assign []AssistantAssignment, resolved []st
 				return err
 			}
 			if a.Queue && x.ThreadID != "" {
-				if _, err = tx.Exec("INSERT INTO assistant_queue(thread_id,item_id,message_id,created_at) SELECT thread_id,id,?,? FROM assistant_items WHERE id=? AND state='session' AND thread_id<>'' ON CONFLICT(thread_id,message_id) DO NOTHING", id, time.Now().Unix(), x.ID); err != nil {
+				if _, err = tx.Exec("INSERT INTO assistant_queue(thread_id,item_id,message_id,created_at) SELECT thread_id,id,?,? FROM assistant_items WHERE id=? AND state='session' AND thread_id<>'' AND EXISTS(SELECT 1 FROM assistant_messages WHERE message_id=? AND self=0) ON CONFLICT(thread_id,message_id) DO NOTHING", id, time.Now().Unix(), x.ID, id); err != nil {
 					return err
 				}
 			}
@@ -712,21 +714,35 @@ func (s *Store) AssistantItemsNeedingSession(day string) ([]AssistantItem, error
 
 // AssistantQueue 读取会话的待读新消息；consume=true 时在同一事务标记已读。
 func (s *Store) AssistantQueue(ctx context.Context, thread string, consume bool) ([]AssistantQueued, error) {
+	return s.assistantQueue(ctx, thread, consume, false)
+}
+
+func (s *Store) AutomaticAssistantQueue(ctx context.Context, thread string) ([]AssistantQueued, error) {
+	return s.assistantQueue(ctx, thread, false, true)
+}
+
+const automaticAssistantFilter = " AND m.self=0 AND NOT EXISTS(SELECT 1 FROM assistant_quiet_queue quiet WHERE quiet.queue_id=q.id)"
+
+func (s *Store) assistantQueue(ctx context.Context, thread string, consume, automatic bool) ([]AssistantQueued, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT q.id,q.thread_id,q.item_id,coalesce(i.title,''),q.message_id,m.chat_name,m.sender_name,m.text,m.created_ms FROM assistant_queue q
+	filter := ""
+	if automatic {
+		filter = automaticAssistantFilter
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT q.id,q.thread_id,q.item_id,coalesce(i.title,''),q.message_id,m.chat_name,m.sender_name,m.text,m.created_ms,m.quoted FROM assistant_queue q
 JOIN assistant_messages m ON m.message_id=q.message_id LEFT JOIN assistant_items i ON i.id=q.item_id
-WHERE q.thread_id=? AND q.consumed_at=0 ORDER BY m.created_ms, q.id LIMIT 200`, thread)
+WHERE q.thread_id=? AND q.consumed_at=0`+filter+` ORDER BY m.created_ms, q.id LIMIT 200`, thread)
 	if err != nil {
 		return nil, err
 	}
 	out := []AssistantQueued{}
 	for rows.Next() {
 		var q AssistantQueued
-		if err = rows.Scan(&q.ID, &q.ThreadID, &q.ItemID, &q.Title, &q.MessageID, &q.ChatName, &q.SenderName, &q.Text, &q.CreatedMs); err != nil {
+		if err = rows.Scan(&q.ID, &q.ThreadID, &q.ItemID, &q.Title, &q.MessageID, &q.ChatName, &q.SenderName, &q.Text, &q.CreatedMs, &q.Quoted); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -748,7 +764,7 @@ WHERE q.thread_id=? AND q.consumed_at=0 ORDER BY m.created_ms, q.id LIMIT 200`, 
 
 // AssistantQueuedThreads 列出有未读新消息的会话。
 func (s *Store) AssistantQueuedThreads() ([]string, error) {
-	rows, err := s.db.Query("SELECT DISTINCT thread_id FROM assistant_queue WHERE consumed_at=0")
+	rows, err := s.db.Query("SELECT DISTINCT q.thread_id FROM assistant_queue q JOIN assistant_messages m USING(message_id) JOIN sessions s ON s.thread_id=q.thread_id WHERE q.consumed_at=0 AND s.status='active'" + automaticAssistantFilter)
 	if err != nil {
 		return nil, err
 	}

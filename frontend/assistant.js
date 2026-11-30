@@ -186,7 +186,7 @@
   check(grid,'包含今天 @我 的群',s.mentions!==false,v=>s.mentions=v,'自动把今天 @你 的群加入拉取范围。');
   check(grid,'跳过机器人消息',s.skip_robots!==false,v=>s.skip_robots=v,'告警、通知类机器人消息不进入分析。');
   check(grid,'复杂事项自动派发会话',s.auto_session!==false,v=>s.auto_session=v,'“需要我处理”且需要多步工作的事项，优先复用 Codex 客户端正在处理同一事项的会话，没有匹配时创建新会话；分析结果先给你查看。');
-  check(grid,'会话空闲时提醒读取新消息',!!s.auto_deliver_idle,v=>s.auto_deliver_idle=v,'已派发会话的事项有新消息时只进队列；开启后，会话空闲时追加一条提醒让它去读队列。会话执行中不会被打断。');
+  check(grid,'会话空闲时自动判断是否跟进',!!s.auto_deliver_idle,v=>s.auto_deliver_idle=v,'助理结合原会话进展判断对方是否补充了新问题或证据。需要继续处理时，把相关消息补充到原会话。');
   box.append(grid);
   box.append(targetList('关注的人（单聊）',s.people,{placeholder:'输入姓名搜索通讯录',search:async q=>(await call({action:'search_people',query:q})).people||[]}));
   box.append(targetList('关注的群',s.groups,{placeholder:'输入群名搜索我加入的全部群',search:async q=>(await call({action:'search_groups',query:q})).groups||[],recent:async()=>(await call({action:'search_groups'})).groups||[]}));
