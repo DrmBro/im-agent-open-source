@@ -37,11 +37,11 @@ def target(args):
 
 def mentions(profile, group, names):
     if not names:
-        return []
+        return [], []
     page = run(profile, ['chat', '+chat-members-list', '--conversation-id', group, '--member-types', 'user'])
     if page.get('conversationId') != group or page.get('complete') is not True or page.get('failedCount') or page.get('hasMore'):
         raise ValueError('群成员名单不完整，无法核对 @ 对象')
-    ids = []
+    ids, labels = [], []
     for name in names:
         matches = {m['openDingtalkId'] for m in page['users'] if m.get('openDingtalkId') and
                    name in [m.get(k) for k in ('openDingtalkId','name','nick','memberNick','memberEmpName','memberGroupNick')]}
@@ -54,7 +54,12 @@ def mentions(profile, group, names):
             raise ValueError('群成员标识无效')
         if uid not in ids:
             ids.append(uid)
-    return ids
+            member = next(m for m in page['users'] if m.get('openDingtalkId') == uid)
+            label = next((member[k] for k in ('memberGroupNick','memberNick','name','nick','memberEmpName')
+                          if member.get(k) and member[k] != uid and not any(c in member[k] for c in '<>\n\r')), '')
+            if label:
+                labels.append('@' + label)
+    return ids, labels
 
 
 def main():
@@ -71,8 +76,10 @@ def main():
     if not body or '<@' in body or len(body.encode()) > 262144:
         raise ValueError('正文不能为空或超过 256 KiB；请通过 --at 指定提醒对象')
     profile, group, quote = target(args)
-    ids = mentions(profile, group, args.at)
-    text = ' '.join([*('<@'+uid+'>' for uid in ids), body])
+    ids, labels = mentions(profile, group, args.at)
+    quoting = quote and not quote['recalled']
+    prefix = labels if quoting else ['<@'+uid+'>' for uid in ids]
+    text = ' '.join([*prefix, body])
     if len(text.encode()) > 262144:
         raise ValueError('含 @ 提醒的正文超过 256 KiB')
     key_data = [profile, group, sorted(ids), body, args.request_id or args.event or args.thread or '']
