@@ -71,7 +71,13 @@ def main():
     if not body or '<@' in body or len(body.encode()) > 262144:
         raise ValueError('正文不能为空或超过 256 KiB；请通过 --at 指定提醒对象')
     profile, group, quote = target(args)
-    ids = mentions(profile, group, args.at)
+    recipients = args.at
+    if quote and not recipients:
+        sender = quote.get('sender_id')
+        if not sender:
+            raise ValueError('无法确认要 @ 的原消息发送人，请用 --at 指定群成员')
+        recipients = [sender]
+    ids = mentions(profile, group, recipients)
     quoting = quote and not quote['recalled']
     text = body if quoting else ' '.join([*('<@'+uid+'>' for uid in ids), body])
     if len(text.encode()) > 262144:
