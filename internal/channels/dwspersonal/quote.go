@@ -30,7 +30,11 @@ func (c *Client) CheckGroupQuote(ctx context.Context, address im.Address, mid st
 		}
 		if found {
 			result.Recalled = true
-			return result, nil
+			result.SenderID, err = c.recallLedger.QuoteSender(ctx, wire, group, mid)
+			if result.SenderID == c.self {
+				result.SenderID = ""
+			}
+			return result, err
 		}
 	}
 	raw, err := c.run(ctx, "", "chat", "message", "list-by-ids", "--msg-ids", mid)
@@ -46,6 +50,7 @@ func (c *Client) CheckGroupQuote(ctx context.Context, address im.Address, mid st
 		Result  struct {
 			Messages []struct {
 				MessageID, OpenMessageID, ConversationID, OpenConversationID string
+				SenderOpenDingTalkID                                         string
 				IsRecalled, Recalled                                         bool
 			}
 		}
@@ -57,7 +62,11 @@ func (c *Client) CheckGroupQuote(ctx context.Context, address im.Address, mid st
 	if (m.MessageID != mid && m.OpenMessageID != mid) || (m.OpenConversationID != group && m.ConversationID != group) || (m.OpenConversationID != "" && m.OpenConversationID != group) {
 		return result, errors.New("钉钉返回的原消息或群不匹配，尚未发送")
 	}
-	return im.GroupQuote{Profile: c.profile, Group: group, MessageID: mid, Recalled: m.IsRecalled || m.Recalled}, nil
+	result.Recalled = m.IsRecalled || m.Recalled
+	if validID(m.SenderOpenDingTalkID) && m.SenderOpenDingTalkID != c.self {
+		result.SenderID = m.SenderOpenDingTalkID
+	}
+	return result, nil
 }
 
 func (c *Client) SendGroupReply(ctx context.Context, a im.Address, text, key, mid string) (string, error) {

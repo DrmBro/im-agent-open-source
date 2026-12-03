@@ -6,6 +6,7 @@ type GroupQuote struct {
 	Profile   string `json:"profile"`
 	Group     string `json:"group"`
 	MessageID string `json:"message_id"`
+	SenderID  string `json:"sender_id,omitempty"`
 	Recalled  bool   `json:"recalled"`
 }
 
@@ -18,5 +19,6 @@ type GroupQuoteAdapter interface {
 type RecallLedger interface {
 	RecentQuoteGroups(context.Context, string, string) ([]string, error)
 	RememberRecall(context.Context, Address, string) error
+	QuoteSender(context.Context, Address, string, string) (string, error)
 	HasRecall(context.Context, Address, string) (bool, error)
 }

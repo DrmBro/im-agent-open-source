@@ -175,6 +175,15 @@ func (c *Client) sendPersonalBody(ctx context.Context, a im.Address, text, key, 
 		args = []string{"chat", "+messages-reply", "--as", "user", "--group", group, "--message-id", quote.MessageID}
 		bodyFlag = "--content"
 	}
+	if quote != nil {
+		if !validID(quote.SenderID) || quote.SenderID == c.self || strings.EqualFold(quote.SenderID, "all") {
+			return "", errors.New("无法确定要 @ 的原消息发送人，请指定群成员")
+		}
+		args = append(args, "--at-open-dingtalk-ids", quote.SenderID)
+		if quote.Recalled {
+			text = "<@" + quote.SenderID + "> " + text
+		}
+	}
 	args = append(args, bodyFlag, "-", "--body-stdin", "--ai-tag=true", "--idempotency-key", idempotency, "--wait-delivery", "--yes")
 	var raw []byte
 	var err error

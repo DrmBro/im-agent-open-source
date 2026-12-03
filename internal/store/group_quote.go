@@ -80,3 +80,13 @@ func (s *Store) HasRecall(ctx context.Context, a im.Address, mid string) (bool, 
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM group_recalled_messages WHERE wire_key=? AND message_id=?)", Hash(a.Key()), mid).Scan(&found)
 	return found, err
 }
+
+// 已撤回消息仍可按原群和平台消息 ID 查到收件时保存的发送人。
+func (s *Store) QuoteSender(ctx context.Context, a im.Address, group, mid string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(CASE WHEN count(DISTINCT sender)=1 THEN min(sender) END,'') FROM (
+	SELECT user_id sender FROM personal_inbox WHERE connection_id=? AND channel=? AND chat=? AND json_extract(payload,'$.PlatformID')=? AND id LIKE 'dws:%'
+	UNION ALL SELECT sender_id FROM assistant_messages WHERE conversation=? AND message_id=? AND kind='group' AND self=0
+	AND EXISTS(SELECT 1 FROM assistant_settings WHERE json_extract(body,'$.connection')=?)) WHERE sender<>''`, a.Connection, a.Channel, a.ChatID, mid, group, mid, a.Connection).Scan(&id)
+	return id, err
+}
