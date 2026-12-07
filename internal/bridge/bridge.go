@@ -149,6 +149,8 @@ func (b *Bridge) Start(parent context.Context) error {
 	wg.Add(1)
 	go func() { defer wg.Done(); b.syncAssistant(ctx) }()
 	wg.Add(1)
+	go func() { defer wg.Done(); b.syncAssistantPriority(ctx) }()
+	wg.Add(1)
 	go func() { defer wg.Done(); b.syncInboxSidebar(ctx) }()
 	wg.Add(1)
 	go func() { defer wg.Done(); b.syncInboundHistory(ctx) }()
@@ -281,7 +283,11 @@ func (b *Bridge) processClaimedInbound(ctx context.Context, adapter im.Adapter, 
 			return err
 		}
 		_ = b.store.EventDone(msg.ID, "done")
-		b.RunAssistantNow() // 实时事件只作为提前拉取的信号，分流仍以主动拉取的完整会话为准。
+		select {
+		case b.assistant().priority <- msg:
+		default:
+			b.RunAssistantNow()
+		}
 		return nil
 	}
 	if !adapter.Capabilities().PersonalInbox && len(msg.Attachments) == 0 && strings.HasPrefix(msg.Text, "/") {
