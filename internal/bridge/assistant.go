@@ -554,7 +554,7 @@ func assistantSessionPrompt(x store.AssistantItem) string {
 	}
 	fmt.Fprintf(&b, "\n事项 ID：%s\n", x.ID)
 	b.WriteString(codex.OwnerAnalysisInstructions + "\n")
-	b.WriteString("对方后续在同一会话中发来的相关新消息不会直接插入本会话，而是进入消息助理队列。每次完成一个阶段或需要更多信息时，运行 `python3 ~/.codex/skills/dingtalk-message-context/scripts/pending_messages.py --thread <当前会话ID>` 查看是否有新消息（加 --consume 标记为已读）。需要原始上下文时，用同一技能的 read_context.py 读取。")
+	b.WriteString("对方后续在同一会话中发来的相关新消息不会直接插入本会话，而是进入消息助理队列。每次完成一个阶段或需要更多信息时，运行 `python3 ~/.codex/skills/dingtalk-source-chat-context/scripts/pending_messages.py --thread <当前会话ID>` 查看是否有新消息（加 --consume 标记为已读）。需要原始上下文时，用同一技能的 read_context.py 读取。")
 	return b.String()
 }
 
@@ -770,7 +770,7 @@ func (b *Bridge) sendAssistantReply(ctx context.Context, src im.AssistantSource,
 	}
 }
 
-// queueAssistantInput 复用个人收件账本：来源可被 dingtalk-message-context 技能定位，
+// queueAssistantInput 复用个人收件账本：来源可被 dingtalk-source-chat-context 技能定位，
 // 回复按自然语言草稿进入待审，不自动发给联系人。
 func (b *Bridge) queueAssistantInput(s store.Session, msg im.Message) error {
 	claimed, err := b.store.ClaimInbound(msg)
