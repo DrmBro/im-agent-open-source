@@ -38,22 +38,37 @@
    <section id="page-codex" class="page" hidden><div class="page-heading"><div><p class="eyebrow">EXECUTION</p><h1>Codex 配置</h1><p>默认跟随 CC Switch 写入的本机 Codex 配置，不重复管理模型或中转密钥。</p></div></div><div class="panel form-panel" id="codex-fields"></div><article class="panel"><div class="connection-header"><div><h3>桌面启动与连接</h3><p>飞书已连接不等于桌面提交入口可用。此入口不依赖 Codex++ 程序，不修改模型或认证配置。</p></div><button id="desktop-launch-check" class="btn">检测桌面与连接入口</button></div><div class="field"><label for="desktop-launch-app">已识别的桌面应用</label><select id="desktop-launch-app" disabled><option value="">请先检测</option></select></div><div id="desktop-launch-status"><p class="muted">尚未检查；不会自动启动或关闭桌面应用。</p></div><button id="desktop-launch-start" class="btn primary" disabled>启动桌面并检查本机连接</button><p class="muted">首次兼容启动需要验证当前桌面版本。桌面已运行但无入口时，请先保存工作并自行退出，再检测和启动。不会自动杀进程、另开会话或重发问题。</p></article><div class="notice">自动检测 CLI 和当前用户配置。CC Switch 切换后，先停止再启动桥接；不会自动中断已有任务。只有自动检测失败时，才需要展开高级设置。</div></section>
    <section id="page-limits" class="page" hidden><div class="page-heading"><div><p class="eyebrow">GUARDRAILS</p><h1>运行限制</h1><p>控制资源与任务边界。保存仅更新配置，不会中断当前执行。</p></div></div><div class="panel form-grid" id="limit-fields"></div></section>
    <section id="page-watch" class="page" hidden><div class="page-heading"><div><p class="eyebrow">SESSION SYNC</p><h1>会话同步</h1><p>可选地发现本机 Codex 的多个会话目录，并按连接设置映射到独立群或共享群内的话题。</p></div></div><div class="panel form-panel" id="watch-fields"></div><div class="notice warning">开启后可能创建群聊或话题并分享会话信息。共享群成员可见其中的会话内容，白名单不隔离阅读权限。导入历史会话前，请确认目标连接的管理员名单和会话范围；未设置默认项目时扫描多个会话目录。</div></section>
-   <section id="page-assistant" class="page" hidden>
-    <div class="page-heading"><div><p class="eyebrow">MESSAGE ASSISTANT</p><h1>消息助理</h1><p>自动拉取今天关注的人和群的新消息，按事项拆分并判断：需要你处理、可以自动回复、无需回复。复杂事项派发独立会话处理。</p></div><div class="header-actions"><button id="assistant-run" class="btn">立即拉取</button><button id="assistant-settings-toggle" class="btn">设置</button></div></div>
-    <div id="assistant-status" class="assistant-status" role="status"></div>
+   <section id="page-assistant" class="page assistant-page" hidden>
+    <div class="assistant-header">
+     <div class="assistant-header-main">
+      <div class="assistant-title-row"><h1>消息助理</h1><div id="assistant-status" class="assistant-status" role="status"></div></div>
+     </div>
+     <div class="header-actions"><button id="assistant-run" class="btn">立即拉取</button><button id="assistant-settings-toggle" class="btn">设置</button></div>
+    </div>
     <div id="assistant-error" class="notice warning" hidden></div>
     <article id="assistant-settings" class="panel" hidden></article>
-    <div id="assistant-stats" class="assistant-stats" aria-label="按分类筛选"></div>
-    <div id="assistant-reviews"></div>
-    <div id="assistant-list"><p class="muted">进入页面后读取今天的事项。</p></div>
-    <details id="assistant-sources" class="panel"><summary>今日拉取记录</summary><div id="assistant-cursors"></div></details>
-    <details id="message-forward" class="panel"><summary>投递 Codex 消息到钉钉群</summary></details>
+    <div class="assistant-toolbar">
+     <div id="assistant-filters" class="assistant-filters" role="tablist" aria-label="按状态筛选对话"></div>
+     <label class="assistant-only-toggle"><input id="assistant-only-attention" type="checkbox"><span>仅看需要关注</span></label>
+    </div>
+    <div id="assistant-workspace" class="assistant-workspace">
+     <aside class="assistant-sidebar" aria-label="今日活跃对话">
+      <div class="assistant-sidebar-search"><input id="assistant-search" type="search" placeholder="搜索群名、联系人或事项…"></div>
+      <div id="assistant-conversations" class="assistant-conversations" tabindex="0"></div>
+     </aside>
+     <section id="assistant-detail" class="assistant-detail" aria-label="对话事项详情"><div class="assistant-empty-state"><p class="muted">进入页面后读取今天的对话动态。</p></div></section>
+    </div>
+    <div class="assistant-footer-tools">
+     <details id="assistant-sources" class="panel assistant-tool-fold"><summary id="assistant-sources-summary">今日拉取记录</summary><div id="assistant-cursors"></div></details>
+     <details id="message-forward" class="panel assistant-tool-fold"><summary>投递 Codex 消息到钉钉群</summary></details>
+    </div>
    </section>
   </main>
  </div>
  <div id="busy" class="busy" hidden role="status" aria-live="polite">正在处理，请稍候…</div>
  <dialog id="confirm-dialog"><h2 id="confirm-title"></h2><p id="confirm-message"></p><div class="dialog-actions"><button id="confirm-no" class="btn">取消</button><button id="confirm-yes" class="btn primary">确认</button></div></dialog>
  <script src="/app.js" defer></script>
+ <script src="/assistant-model.js" defer></script>
  <script src="/assistant.js" defer></script>
  <script src="/message-forward.js" defer></script>
 </body>
