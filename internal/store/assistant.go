@@ -696,7 +696,12 @@ func (s *Store) LinkAssistantSession(id, thread, failure string) error {
 }
 
 func (s *Store) AssistantItemsNeedingSession(day string) ([]AssistantItem, error) {
-	rows, err := s.db.Query("SELECT "+assistantItemColumns+" FROM assistant_items WHERE day=? AND state='open' AND complex=1 AND category='need_me' AND thread_id='' AND session_error='' ORDER BY created_ms LIMIT 3", day)
+	// 一条事项可以同时包含双方的消息。按最后一条关联消息判断谁在发起本次请求。
+	rows, err := s.db.Query("SELECT "+assistantItemColumns+` FROM assistant_items
+WHERE day=? AND state='open' AND complex=1 AND category='need_me' AND thread_id='' AND session_error=''
+  AND (SELECT m.self FROM assistant_item_messages l JOIN assistant_messages m ON m.message_id=l.message_id
+       WHERE l.item_id=assistant_items.id ORDER BY m.created_ms DESC, m.message_id DESC LIMIT 1)=0
+ORDER BY created_ms LIMIT 3`, day)
 	if err != nil {
 		return nil, err
 	}

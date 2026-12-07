@@ -289,7 +289,7 @@ const assistantSystem = `你是账号主人的消息分流助理（父 agent）�
 4. complex=true 表示需要查数据、看代码、写方案或多步工作，适合派给独立会话处理；简单事项为 false。
 5. auto_reply 的 reply 写给账号主人，简要说明结论及依据，不称呼发言人，不代拟群回复；其他类别 reply 留空。
 6. resolved 列出因新消息而已经完结（对方说已解决/不用了）的 existing 编号。
-7. awaiting：该事项中主人最后发出的是提问、请求或待对方确认的内容，且之后对方还没有给出实质答复，则为 true，并在 awaiting_who 写出在等谁；对方已答复、或主人只是陈述/致谢时为 false。主人刚发出问题时，category 通常为 no_reply（主人当下无需再回）。
+7. awaiting：该事项中主人最后发出的是提问、请求或待对方确认的内容，且之后对方还没有给出实质答复，则为 true，并在 awaiting_who 写出在等谁；对方已答复、或主人只是陈述/致谢时为 false。主人刚发出问题时，category 通常为 no_reply（主人当下无需再回）。主人自己发送的消息只用于记录上下文、等待回复或办结，不能作为自动新建 Codex 会话的触发消息。
 仅输出 JSON：{"items":[{"existing":0,"title":"简洁具体的事项名","category":"need_me|auto_reply|no_reply","complex":false,"reason":"一句话理由","summary":"给主人的一句话摘要，说明问题现象和需要核实的原因","reply":"","awaiting":false,"awaiting_who":"","messages":[1,2]}],"resolved":[]}
 existing 为 0 表示新事项。messages 只能引用新消息编号。不确定时偏向 need_me。`
 
